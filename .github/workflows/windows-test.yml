@@ -31,9 +31,16 @@ jobs:
           $out = "$env:GITHUB_WORKSPACE\result"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $exe = "$env:TEMP\cww-test.exe"
+          # Never log in on the test runner: the EXE bundles the real seed, and the
+          # engine auto-logs in at startup, kicking the user offline (single session).
+          # Pre-create an empty accounts file so the seed is never copied in.
+          $ud = "$env:APPDATA\crazywaterworld-desktop"
+          New-Item -ItemType Directory -Force -Path $ud | Out-Null
+          '{"version":1,"activeId":"","accounts":[]}' | Out-File -FilePath "$ud\accounts.json" -Encoding utf8
           Start-Process -FilePath $exe
           Start-Sleep -Seconds 45
           $summary = @()
+          $summary += "accounts: empty file pre-created, no login"
           $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match "疯狂" -or $_.MainWindowTitle -match "疯狂" }
           if ($procs) { $summary += "app process running: $(($procs | Select-Object -ExpandProperty ProcessName -Unique) -join ', ') count=$($procs.Count)" } else { $summary += "app process NOT found" }
           Get-Process -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, MainWindowTitle | Out-String -Width 200 | Out-File -FilePath "$out\processes.txt" -Encoding utf8
