@@ -33,11 +33,19 @@ jobs:
           $summary = @()
           $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like "*疯狂*" -or $_.MainWindowTitle -like "*疯狂*" }
           if ($procs) { $summary += "app process running: $($procs.ProcessName -join ', ')" } else { $summary += "app process NOT found" }
+          Get-Process -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, MainWindowTitle | Out-String -Width 200 | Out-File -FilePath "$out\processes.txt" -Encoding utf8
           try {
             $r = Invoke-WebRequest -Uri "http://127.0.0.1:17321" -UseBasicParsing -TimeoutSec 10
             $summary += "console HTTP: $($r.StatusCode), $($r.Content.Length) bytes"
           } catch {
             $summary += "console check failed: $($_.Exception.Message)"
+          }
+          try {
+            $evts = Get-WinEvent -FilterHashtable @{LogName='Application'; ID=1000,1001} -MaxEvents 10 -ErrorAction Stop | Select-Object TimeCreated, Message
+            $evts | Format-List | Out-String -Width 300 | Out-File -FilePath "$out\app-errors.txt" -Encoding utf8
+            $summary += "app error events: $($evts.Count)"
+          } catch {
+            $summary += "app error events: none found"
           }
           Add-Type -AssemblyName System.Windows.Forms
           Add-Type -AssemblyName System.Drawing
