@@ -74,6 +74,8 @@ jobs:
           if ($dumps) {
             $dump = $dumps[0].FullName
             $summary += "crash dump: $($dumps[0].Name), $($dumps[0].Length) bytes, count=$($dumps.Count)"
+            Copy-Item $dump "$out\crash.dmp"
+            $summary += "dump copied to artifact as crash.dmp"
             python -m pip install --quiet minidump==0.0.24
             python scripts/dumpinfo.py $dump | Out-File -FilePath "$out\dump-analysis.txt" -Encoding utf8
             $fault = Select-String -Path "$out\dump-analysis.txt" -Pattern "FAULT HERE" -SimpleMatch:$false
