@@ -1,0 +1,59 @@
+name: cww-desktop-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      exe_url:
+        description: "EXE download URL (Muse file link)"
+        required: true
+        type: string
+
+jobs:
+  test-windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Download EXE
+        shell: powershell
+        run: |
+          $exe = "$env:TEMP\cww-test.exe"
+          Invoke-WebRequest -Uri "${{ inputs.exe_url }}" -OutFile $exe
+          Unblock-File -Path $exe
+          $size = (Get-Item $exe).Length
+          Write-Output "downloaded $size bytes"
+
+      - name: Run EXE and collect evidence
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:TEMP\result" | Out-Null
+          $exe = "$env:TEMP\cww-test.exe"
+          Start-Process -FilePath $exe
+          Start-Sleep -Seconds 45
+          $summary = @()
+          $procs = Get-Process -Name "*疯狂*" -ErrorAction SilentlyContinue
+          if ($procs) { $summary += "app process running: $($procs.ProcessName -join ', ')" } else { $summary += "app process NOT found" }
+          try {
+            $r = Invoke-WebRequest -Uri "http://127.0.0.1:17321" -UseBasicParsing -TimeoutSec 10
+            $summary += "console HTTP: $($r.StatusCode), $($r.Content.Length) bytes"
+          } catch {
+            $summary += "console check failed: $($_.Exception.Message)"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap($bounds.Width, $bounds.Height)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $bmp.Save("$env:TEMP\result\screen.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          $summary += "screen: $($bounds.Width)x$($bounds.Height)"
+          $log = "$env:APPDATA\crazywaterworld-desktop\desktop-startup.log"
+          if (Test-Path $log) { Copy-Item $log "$env:TEMP\result\desktop-startup.log"; $summary += "startup log found" } else { $summary += "startup log NOT found" }
+          $summary | Out-File -FilePath "$env:TEMP\result\summary.txt" -Encoding utf8
+          Get-Content "$env:TEMP\result\summary.txt"
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: cww-test-result
+          path: ${{ env.TEMP }}\result
+          if-no-files-found: error
