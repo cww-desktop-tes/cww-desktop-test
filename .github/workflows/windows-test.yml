@@ -31,17 +31,20 @@ jobs:
           $out = "$env:GITHUB_WORKSPACE\result"
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $exe = "$env:TEMP\cww-test.exe"
-          # Never log in on the test runner: the EXE bundles the real seed, and the
-          # engine auto-logs in at startup, kicking the user offline (single session).
-          # Pre-create an empty accounts file so the seed is never copied in.
-          $ud = "$env:APPDATA\crazywaterworld-desktop"
-          New-Item -ItemType Directory -Force -Path $ud | Out-Null
-          '{"version":1,"activeId":"","accounts":[]}' | Out-File -FilePath "$ud\accounts.json" -Encoding utf8
+          # No-login guarantee: this test EXE bundles an EMPTY seed
+          # (tool/data/accounts.json = 0 accounts), so the engine has
+          # nothing to log in with. Do NOT pre-create userData files:
+          # the engine reads the packaged seed at import time, not userData.
           Start-Process -FilePath $exe
           Start-Sleep -Seconds 45
           $summary = @()
-          $summary += "accounts: empty file pre-created, no login"
-          $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $_.ProcessName -eq 'cww-test' -or $_.ProcessName -match "疯狂" -or $_.MainWindowTitle -match "疯狂" }
+          $summary += "seed: empty accounts in EXE package, no login possible"
+          $procs = @()
+          try {
+            $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -eq 'cww-test' -or $_.ProcessName -match "疯狂" -or $_.MainWindowTitle -match "疯狂" }
+          } catch {
+            $summary += "process check error: $($_.Exception.Message)"
+          }
           if ($procs) { $summary += "app process running: $(($procs | Select-Object -ExpandProperty ProcessName -Unique) -join ', ') count=$($procs.Count)" } else { $summary += "app process NOT found" }
           Get-Process -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, MainWindowTitle | Out-String -Width 200 | Out-File -FilePath "$out\processes.txt" -Encoding utf8
           try {
@@ -82,6 +85,7 @@ jobs:
           Get-Content "$out\summary.txt"
 
       - name: Upload result
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cww-test-result
